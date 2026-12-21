@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"id": "communitycore",
+	"version": "${version}",
+	"name": "CommunityCore",
+	"description": "Ranks, TPA, Homes und Clans für Fabric-Server.",
+	"authors": ["Du"],
+	"license": "CC0-1.0",
+	"icon": "assets/communitycore/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["dev.communitycore.CommunityCore"]
+	},
+	"mixins": ["communitycore.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
