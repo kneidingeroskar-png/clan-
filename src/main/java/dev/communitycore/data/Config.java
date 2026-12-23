@@ -8,7 +8,11 @@ public class Config {
 	/** Wartezeit vor jedem Teleport (TPA, Home, Clan-Home). 0 = sofort. Bewegung bricht ab. */
 	public int teleportDelaySeconds = 3;
 	/** Rang, den neue Spieler bekommen. */
-	public String defaultRank = "spieler";
+	public String defaultRank = "player";
+	/** Rang, den OPs automatisch bekommen (solange sie OP sind). */
+	public String adminRank = "admin";
+	/** OPs bekommen automatisch den Admin-Rang und dürfen alle Befehle benutzen. */
+	public boolean opsAreAdmins = true;
 	/** Chat-Format mit Rang-Prefix und Clan-Tag aktivieren. */
 	public boolean formatChat = true;
 	/** Rang-Prefix und Clan-Tag in der Tab-Liste anzeigen. */

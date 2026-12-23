@@ -74,7 +74,7 @@ public final class ClanCommands {
 			(ctx, b) -> CommandSource.suggestMatching(Formatting.getNames(true, false), b);
 
 	public static void register(CommandDispatcher<ServerCommandSource> d) {
-		d.register(literal("clan")
+		d.register(literal("clan").requires(src -> Msg.can(src, "clan"))
 				.executes(ClanCommands::help)
 				.then(literal("help").executes(ClanCommands::help))
 				.then(literal("create")
@@ -126,7 +126,7 @@ public final class ClanCommands {
 								.then(argument("name", StringArgumentType.word()).suggests(CLANS)
 										.executes(ClanCommands::adminDisband))))
 		);
-		d.register(literal("cc")
+		d.register(literal("cc").requires(src -> Msg.can(src, "cc"))
 				.executes(ClanCommands::toggleChat)
 				.then(argument("message", StringArgumentType.greedyString())
 						.executes(ctx -> chat(ctx, StringArgumentType.getString(ctx, "message")))));

@@ -1,6 +1,7 @@
 package dev.communitycore;
 
 import dev.communitycore.command.ClanCommands;
+import dev.communitycore.command.EcCommand;
 import dev.communitycore.command.HomeCommands;
 import dev.communitycore.command.RankCommands;
 import dev.communitycore.command.TpaCommands;
@@ -25,6 +26,9 @@ import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import org.slf4j.Logger;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import org.slf4j.LoggerFactory;
 
 public class CommunityCore implements ModInitializer {
@@ -42,6 +46,25 @@ public class CommunityCore implements ModInitializer {
 		return server;
 	}
 
+	/** Merkt sich, wer OP ist, damit Prefix und Befehle bei /op bzw. /deop sofort umschalten. */
+	private static final Map<UUID, Boolean> LAST_OP = new HashMap<>();
+	private static int opCheckTimer = 0;
+
+	private static void checkOpChanges(MinecraftServer s) {
+		if (++opCheckTimer < 20) return;
+		opCheckTimer = 0;
+		for (ServerPlayerEntity p : s.getPlayerManager().getPlayerList()) {
+			boolean op = DATA.isOp(p.getUuid());
+			Boolean before = LAST_OP.put(p.getUuid(), op);
+			if (before != null && before != op) {
+				Names.refreshTab(p);
+				Msg.resendCommands(p);
+				Rank r = DATA.rankOf(p.getUuid());
+				p.sendMessage(Msg.info("Dein Rang ist jetzt ").append(Msg.hl(r.id)).append(Msg.info(op ? " (weil du OP bist)." : ".")));
+			}
+		}
+	}
+
 	@Override
 	public void onInitialize() {
 		DATA.loadConfig();
@@ -51,6 +74,7 @@ public class CommunityCore implements ModInitializer {
 			TpaCommands.register(dispatcher);
 			HomeCommands.register(dispatcher);
 			ClanCommands.register(dispatcher);
+			EcCommand.register(dispatcher);
 		});
 
 		ServerLifecycleEvents.SERVER_STARTING.register(s -> {
@@ -63,6 +87,7 @@ public class CommunityCore implements ModInitializer {
 		ServerTickEvents.END_SERVER_TICK.register(s -> {
 			Teleports.tick(s);
 			TpaCommands.tick(s);
+			checkOpChanges(s);
 		});
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> {
@@ -73,13 +98,16 @@ public class CommunityCore implements ModInitializer {
 				d.rank = DATA.config.defaultRank;
 			}
 			DATA.savePlayers();
+			LAST_OP.put(p.getUuid(), DATA.isOp(p.getUuid()));
 			Names.refreshTab(p);
+			Msg.resendCommands(p);
 		});
 
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
 			Teleports.cancel(handler.player.getUuid());
 			TpaCommands.clear(handler.player.getUuid());
 			ClanCommands.clearChatMode(handler.player.getUuid());
+			LAST_OP.remove(handler.player.getUuid());
 		});
 
 		// Chat mit Clan-Tag + Rang-Prefix; Clan-Chat-Modus

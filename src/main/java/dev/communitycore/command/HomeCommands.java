@@ -38,18 +38,18 @@ public final class HomeCommands {
 	};
 
 	public static void register(CommandDispatcher<ServerCommandSource> d) {
-		d.register(literal("sethome")
+		d.register(literal("sethome").requires(src -> Msg.can(src, "sethome"))
 				.executes(ctx -> set(ctx, DEFAULT))
 				.then(argument("name", StringArgumentType.word())
 						.executes(ctx -> set(ctx, StringArgumentType.getString(ctx, "name")))));
-		d.register(literal("home")
+		d.register(literal("home").requires(src -> Msg.can(src, "home"))
 				.executes(ctx -> home(ctx, null))
 				.then(argument("name", StringArgumentType.word()).suggests(HOMES)
 						.executes(ctx -> home(ctx, StringArgumentType.getString(ctx, "name")))));
-		d.register(literal("delhome")
+		d.register(literal("delhome").requires(src -> Msg.can(src, "delhome"))
 				.then(argument("name", StringArgumentType.word()).suggests(HOMES)
 						.executes(ctx -> del(ctx, StringArgumentType.getString(ctx, "name")))));
-		d.register(literal("homes").executes(HomeCommands::list));
+		d.register(literal("homes").requires(src -> Msg.can(src, "homes")).executes(HomeCommands::list));
 	}
 
 	private static int set(CommandContext<ServerCommandSource> ctx, String name) throws CommandSyntaxException {

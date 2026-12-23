@@ -31,10 +31,20 @@ Ohne eigenes Setup: Projekt in ein GitHub-Repo hochladen – die mitgelieferte G
 | `/rank homes <id> <anzahl>` | OP | Max. Homes (-1 = unbegrenzt) |
 | `/rank priority <id> <zahl>` | OP | Sortierung |
 | `/rank chatcolors <id> true/false` | OP | Darf &-Farbcodes im Chat benutzen |
+| `/rank cmd add <rang> <befehl>` | OP | Befehl für einen Rang freischalten, z. B. `/rank cmd add player ec` |
+| `/rank cmd remove <rang> <befehl>` | OP | Befehl wegnehmen |
+| `/rank cmd list <rang>` | OP | Freigeschaltete Befehle anzeigen |
 | `/rank reload` | OP | Config + ranks.json neu laden |
 
-Standard-Ränge: spieler, vip, mvp, mod, admin. Prefixe nutzen &-Farbcodes (`&c` rot, `&6` gold, `&l` fett …).
+Standard-Ränge: **player** (weiß, alle bekommen ihn am Anfang) und **admin** (rot, darf alles).
+OPs haben automatisch den Admin-Rang und alle Befehle, solange sie OP sind.
+
+Freischaltbare Befehle: `ec, tpa, tpahere, tpaccept, tpdeny, tpacancel, home, sethome, delhome, homes, clan, cc` oder `*` für alle.
+Der Rang player hat am Anfang alle außer `ec`. Prefixe nutzen &-Farbcodes (`&c` rot, `&6` gold, `&l` fett …).
 Rang-Prefix und Clan-Tag erscheinen im Chat und in der Tab-Liste.
+
+### Enderkiste
+`/ec` öffnet die eigene Enderkiste (muss pro Rang freigeschaltet werden). Admins: `/ec <spieler>` öffnet die Enderkiste eines anderen.
 
 ### TPA
 `/tpa <spieler>`, `/tpahere <spieler>`, `/tpaccept [spieler]`, `/tpdeny [spieler]`, `/tpacancel`

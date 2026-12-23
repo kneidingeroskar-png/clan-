@@ -33,6 +33,47 @@ public final class RankCommands {
 	private static final SuggestionProvider<ServerCommandSource> RANKS =
 			(ctx, b) -> CommandSource.suggestMatching(CommunityCore.data().ranks.keySet(), b);
 
+	private static final SuggestionProvider<ServerCommandSource> COMMANDS = (ctx, b) -> {
+		java.util.List<String> all = new java.util.ArrayList<>(DataStore.ALL_COMMANDS);
+		all.add("*");
+		return CommandSource.suggestMatching(all, b);
+	};
+
+	private static int cmd(CommandContext<ServerCommandSource> ctx, boolean add) {
+		Rank r = getRank(ctx);
+		if (r == null) return 0;
+		String c = StringArgumentType.getString(ctx, "command").toLowerCase();
+		if (c.startsWith("/")) c = c.substring(1);
+		if (!c.equals("*") && !DataStore.ALL_COMMANDS.contains(c)) {
+			ctx.getSource().sendError(Msg.err("Unbekannter Befehl '" + c + "'. Möglich: " + String.join(", ", DataStore.ALL_COMMANDS) + ", *"));
+			return 0;
+		}
+		String cc = c;
+		if (add) {
+			if (r.commands.contains(c)) {
+				ctx.getSource().sendError(Msg.err("Rang " + r.id + " hat /" + c + " schon."));
+				return 0;
+			}
+			r.commands.add(c);
+		} else if (!r.commands.remove(c)) {
+			ctx.getSource().sendError(Msg.err("Rang " + r.id + " hat /" + c + " gar nicht."));
+			return 0;
+		}
+		CommunityCore.data().saveRanks();
+		Msg.resendCommandsAll();
+		ctx.getSource().sendFeedback(() -> Msg.ok((add ? "Rang " + r.id + " darf jetzt " : "Rang " + r.id + " darf nicht mehr ")
+				+ (cc.equals("*") ? "alle Befehle" : "/" + cc) + " benutzen."), true);
+		return 1;
+	}
+
+	private static int cmdList(CommandContext<ServerCommandSource> ctx) {
+		Rank r = getRank(ctx);
+		if (r == null) return 0;
+		String list = r.commands.isEmpty() ? "(keine)" : r.allows("*") ? "alle (*)" : "/" + String.join(", /", r.commands);
+		ctx.getSource().sendFeedback(() -> Msg.info("Befehle von " + r.id + ": ").append(Msg.hl(list)), false);
+		return 1;
+	}
+
 	public static void register(CommandDispatcher<ServerCommandSource> d) {
 		d.register(literal("rank")
 				.then(literal("list").executes(RankCommands::list))
@@ -68,6 +109,18 @@ public final class RankCommands {
 						.then(argument("id", StringArgumentType.word()).suggests(RANKS)
 								.then(argument("allowed", BoolArgumentType.bool())
 										.executes(RankCommands::chatColors))))
+				.then(literal("cmd").requires(Msg::isAdmin)
+						.then(literal("add")
+								.then(argument("id", StringArgumentType.word()).suggests(RANKS)
+										.then(argument("command", StringArgumentType.word()).suggests(COMMANDS)
+												.executes(ctx -> cmd(ctx, true)))))
+						.then(literal("remove")
+								.then(argument("id", StringArgumentType.word()).suggests(RANKS)
+										.then(argument("command", StringArgumentType.word()).suggests(COMMANDS)
+												.executes(ctx -> cmd(ctx, false)))))
+						.then(literal("list")
+								.then(argument("id", StringArgumentType.word()).suggests(RANKS)
+										.executes(RankCommands::cmdList))))
 				.then(literal("reload").requires(Msg::isAdmin).executes(RankCommands::reload))
 		);
 	}
@@ -97,6 +150,7 @@ public final class RankCommands {
 				.append(Names.decorated(target))
 				.append(Msg.info(" hat den Rang "))
 				.append(Msg.hl(r.id))
+				.append(Msg.info(CommunityCore.data().isOp(target.getUuid()) ? " (OP)" : ""))
 				.append(Msg.info(" (max. Homes: " + (r.maxHomes < 0 ? "unbegrenzt" : r.maxHomes) + ")")), false);
 		return 1;
 	}
@@ -113,6 +167,7 @@ public final class RankCommands {
 		pd.rank = id;
 		data.savePlayers();
 		Names.refreshTab(target);
+		Msg.resendCommands(target);
 		String name = target.getName().getString();
 		ctx.getSource().sendFeedback(() -> Msg.ok(name + " hat jetzt den Rang " + id + "."), true);
 		target.sendMessage(Msg.ok("Dein Rang wurde auf ").append(Msg.hl(id)).append(Msg.ok(" gesetzt.")));
@@ -130,7 +185,7 @@ public final class RankCommands {
 			ctx.getSource().sendError(Msg.err("Rang '" + id + "' gibt es schon."));
 			return 0;
 		}
-		data.ranks.put(id, new Rank(id, prefix, 1, 1, false));
+		data.ranks.put(id, new Rank(id, prefix, 1, 1, false, DataStore.PLAYER_COMMANDS));
 		data.saveRanks();
 		ctx.getSource().sendFeedback(() -> Msg.ok("Rang " + id + " erstellt. Vorschau: ").append(Msg.color(prefix + "Name")), true);
 		return 1;
@@ -155,6 +210,7 @@ public final class RankCommands {
 		data.saveRanks();
 		data.savePlayers();
 		refreshAllTabs();
+		Msg.resendCommandsAll();
 		int m = moved;
 		ctx.getSource().sendFeedback(() -> Msg.ok("Rang " + r.id + " gelöscht. " + m + " Spieler auf " + data.config.defaultRank + " gesetzt."), true);
 		return 1;
@@ -201,6 +257,7 @@ public final class RankCommands {
 	private static int reload(CommandContext<ServerCommandSource> ctx) {
 		CommunityCore.data().loadConfig();
 		refreshAllTabs();
+		Msg.resendCommandsAll();
 		ctx.getSource().sendFeedback(() -> Msg.ok("Config und Ränge neu geladen."), true);
 		return 1;
 	}

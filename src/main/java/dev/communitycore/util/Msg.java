@@ -1,5 +1,8 @@
 package dev.communitycore.util;
 
+import dev.communitycore.CommunityCore;
+import dev.communitycore.data.Rank;
+
 import net.minecraft.command.DefaultPermissions;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -92,8 +95,31 @@ public final class Msg {
 		player.sendMessage(text);
 	}
 
-	/** OP-Level 2 (Gamemaster) oder Konsole. */
+	/** OP-Level 2 (Gamemaster), Konsole, oder ein Rang mit "*" (z. B. admin). */
 	public static boolean isAdmin(ServerCommandSource source) {
-		return source.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS);
+		if (source.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS)) return true;
+		ServerPlayerEntity p = source.getPlayer();
+		if (p == null) return false;
+		Rank r = CommunityCore.data().rankOf(p.getUuid());
+		return r != null && r.allows("*");
+	}
+
+	/** Darf diese Quelle den Befehl benutzen? (Konsole/OP immer, sonst laut Rang) */
+	public static boolean can(ServerCommandSource source, String command) {
+		ServerPlayerEntity p = source.getPlayer();
+		if (p == null) return true; // Konsole, Command-Blöcke
+		if (source.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS)) return true;
+		Rank r = CommunityCore.data().rankOf(p.getUuid());
+		return r != null && r.allows(command);
+	}
+
+	/** Schickt dem Spieler die Befehlsliste neu (nach Rang-Änderungen nötig). */
+	public static void resendCommands(ServerPlayerEntity p) {
+		if (CommunityCore.server() != null) CommunityCore.server().getCommandManager().sendCommandTree(p);
+	}
+
+	public static void resendCommandsAll() {
+		if (CommunityCore.server() == null) return;
+		for (ServerPlayerEntity p : CommunityCore.server().getPlayerManager().getPlayerList()) resendCommands(p);
 	}
 }

@@ -37,21 +37,21 @@ public final class TpaCommands {
 	private static int tickCounter = 0;
 
 	public static void register(CommandDispatcher<ServerCommandSource> d) {
-		d.register(literal("tpa")
+		d.register(literal("tpa").requires(src -> Msg.can(src, "tpa"))
 				.then(argument("player", EntityArgumentType.player())
 						.executes(ctx -> request(ctx, false))));
-		d.register(literal("tpahere")
+		d.register(literal("tpahere").requires(src -> Msg.can(src, "tpahere"))
 				.then(argument("player", EntityArgumentType.player())
 						.executes(ctx -> request(ctx, true))));
-		d.register(literal("tpaccept")
+		d.register(literal("tpaccept").requires(src -> Msg.can(src, "tpaccept"))
 				.executes(ctx -> accept(ctx, null))
 				.then(argument("player", EntityArgumentType.player())
 						.executes(ctx -> accept(ctx, EntityArgumentType.getPlayer(ctx, "player")))));
-		d.register(literal("tpdeny")
+		d.register(literal("tpdeny").requires(src -> Msg.can(src, "tpdeny"))
 				.executes(ctx -> deny(ctx, null))
 				.then(argument("player", EntityArgumentType.player())
 						.executes(ctx -> deny(ctx, EntityArgumentType.getPlayer(ctx, "player")))));
-		d.register(literal("tpacancel")
+		d.register(literal("tpacancel").requires(src -> Msg.can(src, "tpacancel"))
 				.executes(TpaCommands::cancel));
 	}
 

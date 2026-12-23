@@ -5,7 +5,9 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import dev.communitycore.CommunityCore;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.command.DefaultPermissions;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.WorldSavePath;
 
 import java.io.IOException;
@@ -16,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,33 +50,57 @@ public class DataStore {
 		write(configDir.resolve("config.json"), config);
 
 		Map<String, Rank> r = read(configDir.resolve("ranks.json"), new TypeToken<LinkedHashMap<String, Rank>>() {}.getType());
-		if (r == null || r.isEmpty()) {
+		if (r == null || r.isEmpty() || isOldDefaultSet(r)) {
+			// Neue Standard-Ränge (ersetzt auch die alten Standard-Ränge der ersten Version)
 			r = defaultRanks();
+			if ("spieler".equals(config.defaultRank)) config.defaultRank = "player";
+			write(configDir.resolve("config.json"), config);
 		}
 		ranks = r;
 		// IDs immer konsistent halten
-		ranks.forEach((id, rank) -> rank.id = id);
+		ranks.forEach((id, rank) -> {
+			rank.id = id;
+			if (rank.commands == null) rank.commands = new ArrayList<>();
+		});
 		if (!ranks.containsKey(config.defaultRank)) {
-			ranks.put(config.defaultRank, new Rank(config.defaultRank, "&7", 0, 1, false));
+			ranks.put(config.defaultRank, new Rank(config.defaultRank, "&f", 0, 3, false, PLAYER_COMMANDS));
+		}
+		if (!ranks.containsKey(config.adminRank)) {
+			ranks.put(config.adminRank, new Rank(config.adminRank, "&c[Admin] ", 100, -1, true, List.of("*")));
 		}
 		saveRanks();
+	}
+
+	/** Alle Befehle dieses Mods, die man pro Rang freischalten kann. */
+	public static final List<String> ALL_COMMANDS = List.of(
+			"ec", "tpa", "tpahere", "tpaccept", "tpdeny", "tpacancel",
+			"home", "sethome", "delhome", "homes", "clan", "cc");
+
+	/** Standard-Befehle für normale Spieler (ohne /ec, das muss man freischalten). */
+	public static final List<String> PLAYER_COMMANDS = List.of(
+			"tpa", "tpahere", "tpaccept", "tpdeny", "tpacancel",
+			"home", "sethome", "delhome", "homes", "clan", "cc");
+
+	private static boolean isOldDefaultSet(Map<String, Rank> r) {
+		return r.keySet().equals(java.util.Set.of("spieler", "vip", "mvp", "mod", "admin"))
+				&& r.values().stream().allMatch(x -> x.commands == null || x.commands.isEmpty());
 	}
 
 	public void loadWorld(MinecraftServer server) {
 		worldDir = server.getSavePath(WorldSavePath.ROOT).resolve("communitycore");
 		Map<String, PlayerData> p = read(worldDir.resolve("players.json"), new TypeToken<LinkedHashMap<String, PlayerData>>() {}.getType());
 		players = p != null ? p : new LinkedHashMap<>();
+		for (PlayerData d : players.values()) {
+			if (d.rank == null || !ranks.containsKey(d.rank)) d.rank = config.defaultRank;
+		}
 		Map<String, Clan> c = read(worldDir.resolve("clans.json"), new TypeToken<LinkedHashMap<String, Clan>>() {}.getType());
 		clans = c != null ? c : new LinkedHashMap<>();
 	}
 
 	private static Map<String, Rank> defaultRanks() {
 		Map<String, Rank> m = new LinkedHashMap<>();
-		m.put("spieler", new Rank("spieler", "&7", 0, 1, false));
-		m.put("vip", new Rank("vip", "&a[VIP] ", 10, 3, false));
-		m.put("mvp", new Rank("mvp", "&b[MVP] ", 20, 5, true));
-		m.put("mod", new Rank("mod", "&9[Mod] ", 80, 10, true));
-		m.put("admin", new Rank("admin", "&c[Admin] ", 100, -1, true));
+		m.put("player", new Rank("player", "&f", 0, 3, false, PLAYER_COMMANDS));
+		m.put("admin", new Rank("admin", "&c[Admin] ", 100, -1, true, List.of("*")));
 		return m;
 	}
 
@@ -87,7 +114,20 @@ public class DataStore {
 		});
 	}
 
+	/** Ist der Spieler gerade online und OP (Level 2+)? */
+	public boolean isOp(UUID uuid) {
+		MinecraftServer server = CommunityCore.server();
+		if (server == null) return false;
+		ServerPlayerEntity p = server.getPlayerManager().getPlayer(uuid);
+		return p != null && p.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS);
+	}
+
+	/** Der Rang, der gerade gilt: OPs haben automatisch den Admin-Rang. */
 	public Rank rankOf(UUID uuid) {
+		if (config.opsAreAdmins && isOp(uuid)) {
+			Rank admin = ranks.get(config.adminRank);
+			if (admin != null) return admin;
+		}
 		PlayerData d = player(uuid);
 		Rank r = d.rank == null ? null : ranks.get(d.rank);
 		if (r == null) {
