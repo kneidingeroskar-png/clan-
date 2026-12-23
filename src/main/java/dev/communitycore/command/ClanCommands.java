@@ -1,6 +1,7 @@
 package dev.communitycore.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -12,6 +13,7 @@ import dev.communitycore.data.Config;
 import dev.communitycore.data.DataStore;
 import dev.communitycore.data.Location;
 import dev.communitycore.data.PlayerData;
+import dev.communitycore.gui.HomeMenus;
 import dev.communitycore.util.Msg;
 import dev.communitycore.util.Names;
 import dev.communitycore.util.Teleports;
@@ -70,6 +72,14 @@ public final class ClanCommands {
 		return CommandSource.suggestMatching(names, b);
 	};
 
+	private static final SuggestionProvider<ServerCommandSource> CLAN_HOMES = (ctx, b) -> {
+		ServerPlayerEntity p = ctx.getSource().getPlayer();
+		if (p == null) return b.buildFuture();
+		Clan c = CommunityCore.data().clanOf(p.getUuid());
+		if (c == null) return b.buildFuture();
+		return CommandSource.suggestMatching(c.homes.keySet(), b);
+	};
+
 	private static final SuggestionProvider<ServerCommandSource> COLORS =
 			(ctx, b) -> CommandSource.suggestMatching(Formatting.getNames(true, false), b);
 
@@ -108,8 +118,24 @@ public final class ClanCommands {
 						.then(argument("name", StringArgumentType.word()).suggests(CLANS)
 								.executes(ctx -> info(ctx, StringArgumentType.getString(ctx, "name")))))
 				.then(literal("list").executes(ClanCommands::list))
-				.then(literal("sethome").executes(ClanCommands::setHome))
-				.then(literal("home").executes(ClanCommands::home))
+				.then(literal("sethome")
+						.executes(ctx -> setHome(ctx, "home"))
+						.then(argument("name", StringArgumentType.word())
+								.executes(ctx -> setHome(ctx, StringArgumentType.getString(ctx, "name")))))
+				.then(literal("home")
+						.executes(ctx -> {
+							HomeMenus.openClan(ctx.getSource().getPlayerOrThrow());
+							return 1;
+						})
+						.then(argument("name", StringArgumentType.word()).suggests(CLAN_HOMES)
+								.executes(ctx -> home(ctx, StringArgumentType.getString(ctx, "name")))))
+				.then(literal("homes").executes(ctx -> {
+					HomeMenus.openClan(ctx.getSource().getPlayerOrThrow());
+					return 1;
+				}))
+				.then(literal("delhome")
+						.then(argument("name", StringArgumentType.word()).suggests(CLAN_HOMES)
+								.executes(ClanCommands::delHome)))
 				.then(literal("pvp").executes(ClanCommands::togglePvp))
 				.then(literal("color")
 						.then(argument("color", StringArgumentType.word()).suggests(COLORS)
@@ -124,7 +150,15 @@ public final class ClanCommands {
 				.then(literal("admin").requires(Msg::isAdmin)
 						.then(literal("disband")
 								.then(argument("name", StringArgumentType.word()).suggests(CLANS)
-										.executes(ClanCommands::adminDisband))))
+										.executes(ClanCommands::adminDisband)))
+						.then(literal("maxhomes")
+								.executes(ctx -> {
+									int m = data().config.clanMaxHomes;
+									ctx.getSource().sendFeedback(() -> Msg.info("Jeder Clan darf " + (m < 0 ? "unbegrenzt viele" : m) + " Clan-Homes haben."), false);
+									return 1;
+								})
+								.then(argument("amount", IntegerArgumentType.integer(-1, 100))
+										.executes(ClanCommands::adminMaxHomes))))
 		);
 		d.register(literal("cc").requires(src -> Msg.can(src, "cc"))
 				.executes(ClanCommands::toggleChat)
@@ -212,7 +246,9 @@ public final class ClanCommands {
 				{"/clan kick <mitglied>", "Mitglied rauswerfen (Offizier+)"},
 				{"/clan promote|demote <mitglied>", "Rolle ändern (Anführer)"},
 				{"/clan transfer <mitglied>", "Anführung übergeben"},
-				{"/clan sethome | home", "Clan-Home setzen / hin teleportieren"},
+				{"/clan home [name]", "Clan-Home-Menü / direkt teleportieren"},
+				{"/clan sethome [name]", "Clan-Home setzen (Offizier+)"},
+				{"/clan delhome <name>", "Clan-Home löschen (Offizier+)"},
 				{"/clan pvp", "Friendly Fire an/aus (Anführer)"},
 				{"/clan color <farbe> | tag <tag>", "Aussehen ändern (Anführer)"},
 				{"/cc [nachricht]", "Clan-Chat (ohne Text: Modus umschalten)"},
@@ -451,7 +487,7 @@ public final class ClanCommands {
 		src.sendFeedback(() -> Msg.info("Anführer: ").append(Msg.hl(data().nameOf(c.owner))), false);
 		src.sendFeedback(() -> Msg.info("Gegründet: ").append(Text.literal(new SimpleDateFormat("dd.MM.yyyy").format(new Date(c.created))).formatted(Formatting.WHITE)), false);
 		src.sendFeedback(() -> Msg.info("Friendly Fire: ").append(c.friendlyFire ? Msg.err("an") : Msg.ok("aus"))
-				.append(Msg.info("   Clan-Home: ")).append(c.home == null ? Text.literal("-").formatted(Formatting.GRAY) : Text.literal(c.home.pretty()).formatted(Formatting.WHITE)), false);
+				.append(Msg.info("   Clan-Homes: ")).append(Text.literal(c.homes.size() + "/" + (data().config.clanMaxHomes < 0 ? "∞" : data().config.clanMaxHomes)).formatted(Formatting.WHITE)), false);
 
 		List<Map.Entry<String, Role>> members = new ArrayList<>(c.members.entrySet());
 		members.sort(Comparator.comparing((Map.Entry<String, Role> e) -> e.getValue()).reversed()
@@ -487,29 +523,64 @@ public final class ClanCommands {
 		return 1;
 	}
 
-	private static int setHome(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
+	private static int setHome(CommandContext<ServerCommandSource> ctx, String name) throws CommandSyntaxException {
 		ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
 		Clan c = requireClan(p);
 		if (c == null || !requireRole(p, c, Role.OFFICER)) return 0;
-		c.home = Location.of(p);
+		name = name.toLowerCase();
+		if (!name.matches("[a-z0-9_\\-]{1,24}")) {
+			p.sendMessage(Msg.err("Ungültiger Name. Erlaubt: a-z, 0-9, _ und - (max. 24 Zeichen)."));
+			return 0;
+		}
+		int max = data().config.clanMaxHomes;
+		if (!c.homes.containsKey(name) && max >= 0 && c.homes.size() >= max) {
+			p.sendMessage(Msg.err("Dein Clan hat schon " + c.homes.size() + "/" + max + " Clan-Homes. Lösche eins mit /clan delhome <name>."));
+			return 0;
+		}
+		boolean overwrite = c.homes.containsKey(name);
+		Location loc = Location.of(p);
+		c.homes.put(name, loc);
 		data().saveClans();
-		broadcast(c, Msg.ok("Clan-Home gesetzt: " + c.home.pretty()));
+		broadcast(c, Msg.ok((overwrite ? "Clan-Home " : "Neues Clan-Home ") + name + (overwrite ? " verschoben: " : " gesetzt: ") + loc.pretty()));
 		return 1;
 	}
 
-	private static int home(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
+	private static int home(CommandContext<ServerCommandSource> ctx, String name) throws CommandSyntaxException {
 		ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
 		Clan c = requireClan(p);
 		if (c == null) return 0;
-		if (c.home == null) {
-			p.sendMessage(Msg.err("Dein Clan hat noch kein Home. Offiziere können es mit /clan sethome setzen."));
+		String n = name.toLowerCase();
+		if (!c.homes.containsKey(n)) {
+			p.sendMessage(Msg.err("Clan-Home '" + n + "' gibt es nicht. /clan home zeigt alle."));
 			return 0;
 		}
 		String key = c.key();
 		Teleports.start(p, () -> {
 			Clan now = data().clans.get(key);
-			return now == null ? null : now.home;
-		}, "Clan-Home");
+			return now == null ? null : now.homes.get(n);
+		}, "Clan-Home " + n);
+		return 1;
+	}
+
+	private static int delHome(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
+		ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+		Clan c = requireClan(p);
+		if (c == null || !requireRole(p, c, Role.OFFICER)) return 0;
+		String n = StringArgumentType.getString(ctx, "name").toLowerCase();
+		if (c.homes.remove(n) == null) {
+			p.sendMessage(Msg.err("Clan-Home '" + n + "' gibt es nicht."));
+			return 0;
+		}
+		data().saveClans();
+		broadcast(c, Msg.info("Clan-Home " + n + " wurde gelöscht."));
+		return 1;
+	}
+
+	private static int adminMaxHomes(CommandContext<ServerCommandSource> ctx) {
+		int m = IntegerArgumentType.getInteger(ctx, "amount");
+		data().config.clanMaxHomes = m;
+		data().saveConfig();
+		ctx.getSource().sendFeedback(() -> Msg.ok("Jeder Clan darf jetzt " + (m < 0 ? "unbegrenzt viele" : m) + " Clan-Homes haben."), true);
 		return 1;
 	}
 

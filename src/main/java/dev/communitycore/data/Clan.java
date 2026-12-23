@@ -24,6 +24,9 @@ public class Clan {
 	public String owner;
 	/** UUID (als String) -> Rolle */
 	public Map<String, Role> members = new LinkedHashMap<>();
+	/** Clan-Homes: Name -> Position */
+	public Map<String, Location> homes = new LinkedHashMap<>();
+	/** Nur noch zum Übernehmen alter Daten (früher gab es nur ein Clan-Home). */
 	public Location home = null;
 	public boolean friendlyFire = false;
 	public long created = System.currentTimeMillis();

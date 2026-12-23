@@ -18,6 +18,8 @@ public class Config {
 	/** Rang-Prefix und Clan-Tag in der Tab-Liste anzeigen. */
 	public boolean formatTabList = true;
 	public int clanMaxMembers = 20;
+	/** Wie viele Clan-Homes jeder Clan haben darf (gilt für alle Clans gleich). -1 = unbegrenzt. */
+	public int clanMaxHomes = 3;
 	public int clanNameMinLength = 3;
 	public int clanNameMaxLength = 16;
 	public int clanTagMinLength = 2;

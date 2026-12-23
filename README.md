@@ -51,8 +51,15 @@ Rang-Prefix und Clan-Tag erscheinen im Chat und in der Tab-Liste.
 Anfragen haben klickbare [Annehmen]/[Ablehnen]-Knöpfe und laufen nach 60 s ab.
 
 ### Homes
-`/sethome [name]`, `/home [name]`, `/delhome <name>`, `/homes`
-Die Anzahl hängt vom Rang ab. OPs haben kein Limit.
+| Befehl | Beschreibung |
+|---|---|
+| `/home` | Öffnet das Home-Menü (Linksklick = teleportieren, Shift+Rechtsklick = löschen) |
+| `/home <name>` | Direkt zum Home teleportieren, z. B. `/home base` |
+| `/home add <name>` | Home an deiner Position setzen, z. B. `/home add base` |
+| `/home delete <name>` | Home löschen |
+| `/sethome`, `/delhome`, `/homes` | gehen weiterhin |
+
+Die Anzahl hängt vom Rang ab (`/rank homes <rang> <anzahl>`). OPs haben kein Limit.
 
 ### Clans
 | Befehl | Wer |
@@ -65,7 +72,10 @@ Die Anzahl hängt vom Rang ab. OPs haben kein Limit.
 | `/clan promote/demote <mitglied>` | Anführer |
 | `/clan transfer <mitglied>` | Anführer |
 | `/clan info [name]`, `/clan list` | alle |
-| `/clan sethome` / `/clan home` | Offizier+ / alle Mitglieder |
+| `/clan home` | Clan-Home-Menü öffnen |
+| `/clan home <name>` | Direkt zum Clan-Home |
+| `/clan sethome [name]`, `/clan delhome <name>` | Offizier+ |
+| `/clan admin maxhomes <anzahl>` | OP – wie viele Clan-Homes jeder Clan haben darf (gleich für alle, Standard 3) |
 | `/clan pvp` | Anführer – Friendly Fire an/aus (Standard: aus) |
 | `/clan color <farbe>`, `/clan tag <tag>` | Anführer |
 | `/clan disband` | Anführer (mit Bestätigung) |

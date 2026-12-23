@@ -10,6 +10,7 @@ import dev.communitycore.data.DataStore;
 import dev.communitycore.data.Location;
 import dev.communitycore.data.PlayerData;
 import dev.communitycore.data.Rank;
+import dev.communitycore.gui.HomeMenus;
 import dev.communitycore.util.Msg;
 import dev.communitycore.util.Teleports;
 import net.minecraft.command.CommandSource;
@@ -30,6 +31,7 @@ public final class HomeCommands {
 	}
 
 	private static final String DEFAULT = "home";
+	private static final java.util.Set<String> RESERVED = java.util.Set.of("add", "delete", "menu");
 
 	private static final SuggestionProvider<ServerCommandSource> HOMES = (ctx, b) -> {
 		ServerPlayerEntity p = ctx.getSource().getPlayer();
@@ -43,7 +45,20 @@ public final class HomeCommands {
 				.then(argument("name", StringArgumentType.word())
 						.executes(ctx -> set(ctx, StringArgumentType.getString(ctx, "name")))));
 		d.register(literal("home").requires(src -> Msg.can(src, "home"))
-				.executes(ctx -> home(ctx, null))
+				.executes(ctx -> {
+					HomeMenus.openPersonal(ctx.getSource().getPlayerOrThrow());
+					return 1;
+				})
+				.then(literal("add").requires(src -> Msg.can(src, "sethome"))
+						.then(argument("name", StringArgumentType.word())
+								.executes(ctx -> set(ctx, StringArgumentType.getString(ctx, "name")))))
+				.then(literal("delete").requires(src -> Msg.can(src, "delhome"))
+						.then(argument("name", StringArgumentType.word()).suggests(HOMES)
+								.executes(ctx -> del(ctx, StringArgumentType.getString(ctx, "name")))))
+				.then(literal("menu").executes(ctx -> {
+					HomeMenus.openPersonal(ctx.getSource().getPlayerOrThrow());
+					return 1;
+				}))
 				.then(argument("name", StringArgumentType.word()).suggests(HOMES)
 						.executes(ctx -> home(ctx, StringArgumentType.getString(ctx, "name")))));
 		d.register(literal("delhome").requires(src -> Msg.can(src, "delhome"))
@@ -59,11 +74,15 @@ public final class HomeCommands {
 			p.sendMessage(Msg.err("Ungültiger Name. Erlaubt: a-z, 0-9, _ und - (max. 24 Zeichen)."));
 			return 0;
 		}
+		if (RESERVED.contains(name)) {
+			p.sendMessage(Msg.err("Der Name '" + name + "' ist reserviert, nimm einen anderen."));
+			return 0;
+		}
 		DataStore data = CommunityCore.data();
 		PlayerData pd = data.player(p.getUuid());
 		Rank rank = data.rankOf(p.getUuid());
 		int max = rank == null ? 1 : rank.maxHomes;
-		if (!pd.homes.containsKey(name) && max >= 0 && pd.homes.size() >= max && !Msg.isAdmin(ctx.getSource())) {
+		if (!pd.homes.containsKey(name) && max >= 0 && pd.homes.size() >= max && !CommunityCore.data().isOp(p.getUuid())) {
 			p.sendMessage(Msg.err("Du hast schon " + pd.homes.size() + "/" + max + " Homes. Lösche eins mit /delhome <name>."));
 			return 0;
 		}

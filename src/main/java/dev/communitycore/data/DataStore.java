@@ -95,6 +95,13 @@ public class DataStore {
 		}
 		Map<String, Clan> c = read(worldDir.resolve("clans.json"), new TypeToken<LinkedHashMap<String, Clan>>() {}.getType());
 		clans = c != null ? c : new LinkedHashMap<>();
+		for (Clan clan : clans.values()) {
+			if (clan.homes == null) clan.homes = new LinkedHashMap<>();
+			if (clan.home != null) { // altes einzelnes Clan-Home übernehmen
+				clan.homes.putIfAbsent("home", clan.home);
+				clan.home = null;
+			}
+		}
 	}
 
 	private static Map<String, Rank> defaultRanks() {
@@ -163,6 +170,10 @@ public class DataStore {
 	}
 
 	// ---------------------------------------------------------------- Speichern
+
+	public void saveConfig() {
+		if (configDir != null) write(configDir.resolve("config.json"), config);
+	}
 
 	public void saveRanks() {
 		if (configDir != null) write(configDir.resolve("ranks.json"), ranks);
